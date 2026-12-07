@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LGPL-3.0-only
+// Copyright (C) 2026 MineAgent
+
 package com.mineagent.mcevent.mixin;
 
 import com.mineagent.mcevent.ChatTracker;

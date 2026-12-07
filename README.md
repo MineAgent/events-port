@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-NC-SA-4.0 -->
+
 # MC-event
 
 把 Minecraft 里的游戏事件以 JSON 实时 POST 到本机 `127.0.0.1:3422`，供外部程序订阅。
@@ -287,3 +289,20 @@ player_respawn dimension
 * **Baritone 的 `PathEvent.AT_GOAL` 在这个版本里不可靠**（空闲时还会每 tick 刷 `CANCELED`），
   所以任务结束改用每 tick 观察 `getGoal()` 是否被清空来判定。
 * 事件发送在独立守护线程里，接收端没开不会卡游戏，只在日志里记一次警告。
+
+## 许可证
+
+本项目按**代码与文档**分别许可：
+
+| 范围 | 内容 | 许可 |
+| --- | --- | --- |
+| 代码（模组） | [`mod/`](mod/) 下的 Java 源码与 Gradle 构建脚本 | [GNU Lesser General Public License v3.0 only](LICENSE)（`LGPL-3.0-only`） |
+| 代码（接收端） | [`server/tcp_server.py`](server/tcp_server.py) | 公共领域（[Unlicense](https://unlicense.org/)，声明全文内嵌在文件头，无需额外文件） |
+| 文档 | [`README.md`](README.md) 及仓库中的其他说明文字 | [CC BY-NC-SA 4.0](LICENSE.CC-BY-NC-SA-4.0) |
+
+`LGPL-3.0-only` 的完整文本见 [`LICENSE`](LICENSE)，其中引用的 GPL-3.0 文本见 [`LICENSE.GPL-3.0`](LICENSE.GPL-3.0)；
+`CC BY-NC-SA 4.0` 的完整文本见 [`LICENSE.CC-BY-NC-SA-4.0`](LICENSE.CC-BY-NC-SA-4.0)。
+
+源码文件头部标有 `SPDX-License-Identifier: LGPL-3.0-only`，模组元数据
+[`fabric.mod.json`](mod/src/main/resources/fabric.mod.json) 的 `license` 字段同为 `LGPL-3.0-only`。
+[`server/tcp_server.py`](server/tcp_server.py) 则标为 `SPDX-License-Identifier: Unlicense`，以公共领域释放。
