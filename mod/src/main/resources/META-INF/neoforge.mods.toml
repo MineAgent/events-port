@@ -1,0 +1,38 @@
+modLoader = "javafml"
+loaderVersion = "${neoforge_loader_version_range}"
+license = "LGPL-3.0-only"
+
+[[mods]]
+modId = "${mod_id}"
+version = "${version}"
+displayName = "MC Event Reporter"
+authors = "MineAgent"
+description = '''纯客户端模组：把游戏内事件（玩家受伤、获得物品、聊天、维度切换、饥饿、睡眠、死亡/重生、Baritone 任务结束）以 JSON POST 到本机 127.0.0.1:3422，供外部程序实时订阅。事件从客户端本来就收到的原版网络包和客户端状态中读取，因此连接原版服务器也能用。'''
+displayURL = "https://github.com/MineAgent/events"
+issueTrackerURL = "https://github.com/MineAgent/events/issues"
+
+[[mixins]]
+config = "mcevent.mixins.json"
+
+[[dependencies.${mod_id}]]
+modId = "neoforge"
+type = "required"
+versionRange = "[${neoforge_version},)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.${mod_id}]]
+modId = "minecraft"
+type = "required"
+versionRange = "${minecraft_version_range}"
+ordering = "NONE"
+side = "CLIENT"
+
+# 可选：装了 MGHttpdProvider 才会额外挂载 3420 上的只读 /evt/ 事件目录。
+# 对应 Fabric 时代的 recommends，不是必需依赖。
+[[dependencies.${mod_id}]]
+modId = "httpdprovider"
+type = "optional"
+versionRange = "[1.0,)"
+ordering = "NONE"
+side = "CLIENT"

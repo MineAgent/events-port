@@ -13,7 +13,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.protocol.game.ClientboundDamageEventPacket;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 
@@ -53,12 +53,12 @@ public final class HurtTracker {
         // 第一次可能是在网络线程上被调用的，原版随后会把包重新排队到主线程，
         // 这里直接跳过，避免同一个包被记录两次。
         if (player == null || packet.entityId() != player.getId()
-                || Thread.currentThread() != minecraft.getRunningThread()) {
+                || !minecraft.isSameThread()) {
             return;
         }
 
         String damageType = packet.sourceType().unwrapKey()
-                .map(key -> key.identifier().toString())
+                .map(key -> key.location().toString())
                 .orElseGet(() -> packet.sourceType().value().msgId());
 
         String attackerType = null;
@@ -69,7 +69,7 @@ public final class HurtTracker {
             Entity cause = source.getEntity();
             if (cause != null) {
                 attacker = cause.getName().getString();
-                Identifier key = BuiltInRegistries.ENTITY_TYPE.getKey(cause.getType());
+                ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(cause.getType());
                 attackerType = key != null ? key.toString() : null;
             }
         }

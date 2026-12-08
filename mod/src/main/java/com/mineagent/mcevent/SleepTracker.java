@@ -8,21 +8,22 @@ import java.util.Map;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.resources.Identifier;
-import net.minecraft.world.attribute.BedRule;
-import net.minecraft.world.attribute.EnvironmentAttributes;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 
 /**
  * “可以睡觉了”事件：从不能睡变为能睡时上报一次，并带上触发原因。
  *
- * <p>“能睡”直接采用客户端当前维度的原版床规则（{@code BED_RULE}），
- * 因此与 26.3 服务端判断一致：天黑（夜晚或雷暴使天空变暗）时返回 true，
- * 下界 / 末地等固定时间维度返回 false。
+ * <p>26.3 用原版环境属性 {@code BED_RULE} 判断能否睡觉；1.21.1 没有这个属性，这里按原版
+ * {@code ServerPlayer#startSleepInBed} 的判定复刻：维度必须 {@code natural()}（下界 / 末地
+ * 等不自然维度返回 false），且 {@code Level#isDay()} 为 false。
+ * 1.21.1 的 {@code isDay()} 已经计入天空变暗（{@code skyDarken < 4}），所以夜晚和雷暴
+ * 让天空变暗时都能睡，与游戏内“You can only sleep at night or during a thunderstorm”一致。
  *
  * <p>触发原因：
  * <ul>
- *   <li>{@code thunder}：状态变化时雷暴已经开始（雷等级 &gt; 0），它使天空变暗并解锁睡觉；</li>
- *   <li>{@code night}：其余情况，即入夜 / 天黑让睡觉变为可行。</li>
+ *   <li>{@code thunder}：状态变化时雷等级 &gt; 0；</li>
+ *   <li>{@code night}：其余情况（入夜 / 天黑让睡觉变为可行）。</li>
  * </ul>
  *
  * <p>进入世界、重生或切换维度的第一 tick 只记录基线，不补报；否则“进游戏时正好是夜晚”
@@ -30,7 +31,7 @@ import net.minecraft.world.attribute.EnvironmentAttributes;
  */
 public final class SleepTracker {
     private static boolean lastCanSleep;
-    private static Identifier lastDimension;
+    private static ResourceLocation lastDimension;
 
     private SleepTracker() {
     }
@@ -42,7 +43,7 @@ public final class SleepTracker {
             return;
         }
 
-        Identifier dimension = level.dimension().identifier();
+        ResourceLocation dimension = level.dimension().location();
         boolean canSleep = canSleep(level);
 
         if (!dimension.equals(lastDimension)) {
@@ -64,10 +65,30 @@ public final class SleepTracker {
         lastCanSleep = canSleep;
     }
 
-    /** 当前维度是否允许睡觉；取不到规则时按不能睡处理。 */
+    /** 当前维度 / 时间是否允许睡觉；与原版 1.21.1 的床判定一致。 */
     private static boolean canSleep(ClientLevel level) {
-        BedRule rule = level.environmentAttributes().getDimensionValue(EnvironmentAttributes.BED_RULE);
-        return rule != null && rule.canSleep(level);
+        return level.dimensionType().natural() && !isDay(level);
+    }
+
+    /**
+     * 客户端版的 {@code Level#isDay()}。
+     *
+     * <p>1.21.1 的 {@code ClientLevel} 只在构造时调用一次 {@code updateSkyBrightness()}，
+     * 之后 tick 里不再刷新私有的 {@code skyDarken} 字段，所以客户端直接调用
+     * {@code level.isDay()} 会永远返回进入世界那一刻的结果：白天进游戏就永远“是白天”，
+     * 夜里进游戏就永远“是夜晚”，{@code can_sleep} 因此永远不会在上游意义上触发。
+     * 服务端 {@code ServerLevel} 每 tick 都会刷新该字段，所以床判定本身没问题。</p>
+     *
+     * <p>这里按 {@code Level#updateSkyBrightness()} 的同一公式，用客户端实时的时间/天气
+     * 重新计算，得到与同 tick 服务端一致的结果。</p>
+     */
+    private static boolean isDay(ClientLevel level) {
+        double rain = 1.0 - level.getRainLevel(1.0F) * 5.0F / 16.0F;
+        double thunder = 1.0 - level.getThunderLevel(1.0F) * 5.0F / 16.0F;
+        double sun = 0.5 + 2.0 * Mth.clamp(
+                Math.cos(level.getTimeOfDay(1.0F) * (float) (Math.PI * 2)), -0.25, 0.25);
+        int skyDarken = (int) ((1.0 - sun * rain * thunder) * 11.0);
+        return skyDarken < 4;
     }
 
     private static void reset() {

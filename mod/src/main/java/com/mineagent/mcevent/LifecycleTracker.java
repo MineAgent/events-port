@@ -7,7 +7,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.game.ClientboundPlayerCombatKillPacket;
 import net.minecraft.network.protocol.game.ClientboundRespawnPacket;
@@ -32,7 +31,7 @@ public final class LifecycleTracker {
     public static void onDeath(ClientboundPlayerCombatKillPacket packet, Minecraft minecraft) {
         LocalPlayer player = minecraft.player;
         if (player == null || packet.playerId() != player.getId()
-                || Thread.currentThread() != minecraft.getRunningThread()
+                || !minecraft.isSameThread()
                 || dead) {
             return;
         }
@@ -48,10 +47,10 @@ public final class LifecycleTracker {
     }
 
     public static void onRespawn(ClientboundRespawnPacket packet, Minecraft minecraft) {
-        if (!dead || Thread.currentThread() != minecraft.getRunningThread()) {
+        if (!dead || !minecraft.isSameThread()) {
             return;
         }
-        respawnDimension = packet.commonPlayerSpawnInfo().dimension().identifier().toString();
+        respawnDimension = packet.commonPlayerSpawnInfo().dimension().location().toString();
     }
 
     public static void onEndTick(Minecraft minecraft) {

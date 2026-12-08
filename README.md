@@ -7,7 +7,12 @@
 | 目录 | 内容 |
 |---|---|
 | [`server/tcp_server.py`](server/tcp_server.py) | 接收端：只依赖 Python 标准库的 TCP/HTTP 服务，把事件按行打印到屏幕 |
-| [`mod/`](mod/) | Fabric 模组 **MC Event Reporter 1.2.0**：**纯客户端**，Minecraft 26.3 + Fabric Loader 0.19.5+，不依赖 Fabric API、不需要服务端安装 |
+| [`mod/`](mod/) | NeoForge 模组 **MC Event Reporter 1.0.0**：**纯客户端**，Minecraft 1.21.1 + NeoForge 21.1.268（Java 21），不依赖 Fabric API、不需要服务端安装 |
+
+**首个 NeoForge 版本，移植自 Fabric 1.2.0**（上游：<https://github.com/MineAgent/events>）。
+目标环境：Minecraft 1.21.1 / NeoForge 21.1.268 / Java 21；构建用 Gradle 9.2.0 +
+ModDevGradle 2.0.141（foojay-resolver 自动寻找 JDK 21 toolchain）。Gradle 工程保持在
+[`mod/`](mod/) 子目录（`mod/build.gradle`、`mod/settings.gradle`、`mod/src`）。
 
 ## 1. 启动接收端
 
@@ -33,25 +38,35 @@ curl -X POST -H 'Content-Type: application/json' \
 
 ## 2. 构建、安装模组
 
+需要 JDK 21（`java -version` 为 21；Gradle 通过 foojay-resolver 自动使用/下载 21 toolchain）。
+首次构建要下载 NeoForge / NeoForm 制品，之后有缓存会快很多。
+
 ```sh
 cd mod
 ./gradlew build
-cp build/libs/mc-event-1.2.0.jar ~/.minecraft/mods/
+cp build/libs/mc-event-1.0.0.jar ~/.minecraft/mods/
 ```
 
-把 jar 放进 26.3 的 `26.3-Fabric` 实例的 `mods/` 后正常启动游戏即可。
-
-26.3（Fabric Loader 0.20.1）实测：`mc-event-1.1.2.jar` 正常加载，`/evt` 挂在 3420 上；
-触发聊天和 `/damage` 后接收端分别收到 `chat` / `player_hurt` JSON。1.2.0 新增
-`can_sleep` 事件，并在 26.3 隔离实例中实测：`/time set night` 收到 `reason=night`，
-白天 `/weather thunder` 收到 `reason=thunder`，夜晚再打雷不重复上报。
-Baritone 相关代码保持 1.19.0 编译期依赖不变，26.3 的 Baritone 适配不在本次范围。
+把 jar 放进 **1.21.1-NeoForge** 实例（`versions/1.21.1-NeoForge/mods/`）后正常启动游戏即可。
+模组元数据在 [`META-INF/neoforge.mods.toml`](mod/src/main/resources/META-INF/neoforge.mods.toml)。
+内部 mod id 是 `mc_event`：NeoForge 21.1.268 的 loader 只接受
+`^[a-z][a-z0-9_]{1,63}$`（不允许连字符），上游 Fabric 的历史 id `mc-event` 会被判定为
+`InvalidModFileException`，因此改用下划线；jar 文件名（`mc-event-1.0.0.jar`）、显示名、
+HTTP 3422 协议和 `/evt/` 都不变。
 
 目标地址默认是 `http://127.0.0.1:3422/`，需要改的话给 JVM 加参数
 `-Dmcevent.endpoint=http://127.0.0.1:其它端口/`。
 
-`mod/libs/baritone-api-fabric-1.19.0.jar` 只是 Baritone 的编译期依赖（`compileOnly`），
-不会打进模组；运行时直接用 `mods/` 里的 Baritone，没装 Baritone 时相关功能自动跳过。
+### 可选依赖
+
+* **MGHttpdProvider**：`neoforge.mods.toml` 里声明为 **optional**（对应 Fabric 时代的
+  `recommends`），编译期用 `mod/libs/httpdprovider-1.0.0.jar`（`compileOnly`，不会打进模组）。
+  装了 provider 才会额外挂 `/evt/` 目录；没装时跳过，其它功能不受影响。
+* **Baritone**：按 mod id `baritone` 在运行时探测，通过反射调用其稳定的
+  `baritone.api`（详见 [`BaritoneHook`](mod/src/main/java/com/mineagent/mcevent/BaritoneHook.java)）。
+  没装 Baritone 时不会加载任何 Baritone 类，也不影响启动。仓库里的
+  `mod/libs/baritone-api-fabric-1.19.0.jar` 是 Minecraft 1.19 / Fabric 构建，**不能**直接用于
+  NeoForge 1.21.1，因此已不参与编译，只保留作参考。
 
 ### 3420 `/evt/` 事件目录（可选）
 
@@ -99,6 +114,7 @@ player_respawn dimension
 | `data` | 事件自己的字段 |
 
 不包含玩家名、UUID、维度等重复信息；需要维度的只有 `dimension_change` 自己带 `from`/`to`。
+1.21.1 移植没有改动 envelope 和任何 `data` 字段名，接收端与 3422 的协议保持兼容。
 
 | 事件 `type` | 触发时机 |
 |---|---|
@@ -106,7 +122,7 @@ player_respawn dimension
 | `item_pickup` | 本地玩家捡起物品 |
 | `chat` | 聊天栏收到任意一行文本 |
 | `hunger_change` | 饥饿值向下跨过 18 / 6 / 0 |
-| `can_sleep` | 从不能睡变为能睡（入夜或雷暴开始） |
+| `can_sleep` | 从不能睡变为能睡（1.21.1 里即入夜） |
 | `baritone_task_end` | Baritone 任务结束（装了 Baritone 才会上报） |
 | `dimension_change` | 客户端维度发生变化 |
 | `player_death` | 本机玩家死亡 |
@@ -128,7 +144,7 @@ player_respawn dimension
 
 **「受伤」和「生命值降低」不是一回事**：事件以原版真正发出的伤害事件
 （`ClientboundDamageEventPacket`）为触发条件，被伤害吸收全部吃掉或被盾牌挡下时生命值不变，
-但仍会上报（`health_lost = 0`、`absorption_lost > 0`）。实测：
+但仍会上报（`health_lost = 0`、`absorption_lost > 0`）。上游 1.2.0 / 26.3 实测：
 
 ```json
 // /damage @s 4
@@ -192,11 +208,16 @@ player_respawn dimension
 | `reason` | 触发原因 |
 |---|---|
 | `night` | 入夜 / 天空变暗；雷暴没有参与这次状态变化 |
-| `thunder` | 雷暴开始，使天空变暗并解锁睡觉 |
+| `thunder` | 雷暴使天空变暗并解锁睡觉 |
 
-“能睡”直接使用客户端当前维度的原版床规则（`BED_RULE`），与游戏内能否躺下一致；
-下界、末地等固定时间维度不会上报。进入世界、重生、切换维度的第一 tick 只记录基线，
-不会因为“进去时正好是夜晚”补报；已经在能睡状态时雷暴开始也不会重复上报。
+26.3 的“能睡”取自原版环境属性 `BED_RULE`。**1.21.1 没有 `BED_RULE`**，这里按原版
+`ServerPlayer#startSleepInBed` 的判定复刻：维度必须 `dimensionType().natural()`（下界 / 末地
+等不自然维度返回 false），且 `Level#isDay()` 为 false。1.21.1 的 `isDay()` 已经计入天空
+变暗（`skyDarken < 4`），所以夜晚与雷暴都能解锁睡觉，与原版提示
+“You can only sleep at night or during a thunderstorm”一致。
+
+进入世界、重生、切换维度的第一 tick 只记录基线，不会因为“进去时正好是夜晚”补报；
+已经在能睡状态时雷暴开始也不会重复上报。
 
 | `data` 字段 | 说明 |
 |---|---|
@@ -209,7 +230,7 @@ player_respawn dimension
 
 ### `baritone_task_end`（Baritone 任务结束）
 
-仅当安装了 Baritone（mod id `baritone`）时注册；没装时不会加载 Baritone 类。
+仅当安装了 Baritone（mod id `baritone`）时注册；没装时不会加载任何 Baritone 类。
 任务进行时 Baritone 的当前目标非空，任务结束（到达 / 被取消 / 计算失败）后目标被清空，
 模组在清空 2 tick 后上报一次。
 
@@ -221,6 +242,14 @@ player_respawn dimension
 ```json
 {"data":{"result":"canceled","goal":"GoalBlock{x=-5,y=122,z=2}"}}
 ```
+
+**移植说明**：仓库里的 `baritone-api-fabric-1.19.0.jar` 是 Fabric / Minecraft 1.19 构建，
+其 `baritone.api` 类型名虽然是官方名，但内部实现类（`baritone.a` 等）按 1.19 混淆名编译，
+放进 NeoForge 1.21.1 的 `mods/` 无法加载。NeoForge 需要单独安装 **1.21.1 的 Baritone**。
+由于无法在本地核对那个构建的 API 二进制兼容性，[`BaritoneHook`](mod/src/main/java/com/mineagent/mcevent/BaritoneHook.java)
+改为按 Baritone 长期稳定的 API 形状反射调用（`BaritoneAPI#getProvider`、
+`IBaritone#getPathingBehavior`、`IPathingBehavior#getGoal`、`Goal#isInGoal(BlockPos)`）。
+反射失败只会让本事件被停用并打一条 warn，不会影响游戏启动或其它事件。
 
 ### `dimension_change`（切换维度）
 
@@ -271,7 +300,8 @@ player_respawn dimension
 1. 新建一个 Tracker 类，组装 `Map<String, Object>` 后调用
    `Events.report("你的事件名", data)`；
 2. 在 [`MinecraftMixin`](mod/src/main/java/com/mineagent/mcevent/mixin/MinecraftMixin.java)
-   的 tick 里调用它，或另写 mixin 挂客户端原版包/事件。
+   的 tick 里调用它，或另写 mixin 挂客户端原版包/事件；记得把新事件加进
+   [`EventCatalog`](mod/src/main/java/com/mineagent/mcevent/EventCatalog.java) 的静态目录。
 
 `data` 支持字符串、数字、布尔、`Map`、`Iterable` 和 `null`，会被
 [`Json`](mod/src/main/java/com/mineagent/mcevent/Json.java) 直接序列化。
@@ -281,14 +311,50 @@ player_respawn dimension
 * **纯客户端**：只读客户端本来就会收到的原版网络包和客户端状态，不改服务端逻辑，
   单人、连原版服务器都能用。
 * **客户端包会被处理两次**：第一次在网络线程，原版随后会把包重新排队到主线程。
-  `ClientPacketListenerMixin` 用主线程判断跳过第一次，否则同一个事件会重复上报
-  （开发时踩过：一次 `/damage` 收到两条）。
+  1.21.1 的 `Minecraft#getRunningThread()` 是 `protected`，这里改用继承自
+  `BlockableEventLoop` 的公开方法 `Minecraft#isSameThread()` 做同样的判断，
+  否则同一个事件会重复上报。
 * **客户端拿不到伤害原始数值**：只能拿到生命值/伤害吸收的变化量，`damage_taken` 是
   结算后的实际损失；结算等生命值同步包（最多 10 tick）。完全被挡下的事件要等这 10 tick。
 * **同一 tick 多次受伤**：按次数各上报一条，共享同一份生命值差值，用 `hits_same_tick` 标注。
 * **Baritone 的 `PathEvent.AT_GOAL` 在这个版本里不可靠**（空闲时还会每 tick 刷 `CANCELED`），
-  所以任务结束改用每 tick 观察 `getGoal()` 是否被清空来判定。
+  所以任务结束改用每 tick 观察 `getGoal()` 是否被清空来判定；1.21.1 版仍按此逻辑，只是
+  调用路径改成反射。
 * 事件发送在独立守护线程里，接收端没开不会卡游戏，只在日志里记一次警告。
+
+### 1.21.1 移植映射（26.3 → 1.21.1）
+
+| 26.3 / Fabric | 1.21.1 / NeoForge |
+|---|---|
+| `fabric.mod.json` | `META-INF/neoforge.mods.toml`（`[[mods]]` / `[[mixins]]` / `[[dependencies.mc_event]]`） |
+| `ClientModInitializer` | `@Mod(value = "mc_event", dist = Dist.CLIENT)` + 构造器 |
+| `FabricLoader#isModLoaded` | `ModList.get().isLoaded` |
+| `Identifier` | `ResourceLocation` |
+| `ResourceKey#identifier()` | `ResourceKey#location()` |
+| `ChatComponent#addMessage(Component, MessageSignature, GuiMessageSource, GuiMessageTag)` | `ChatComponent#addMessage(Component, MessageSignature, GuiMessageTag)`；单参版本也委托给它 |
+| `EnvironmentAttributes.BED_RULE` / `BedRule` | `dimensionType().natural() && level.isNight()`（复刻 `ServerPlayer#startSleepInBed`） |
+| `Minecraft#getRunningThread()`（26.3 公开） | 1.21.1 为 `protected`，改用 `Minecraft#isSameThread()` |
+| mixin `compatibilityLevel: JAVA_25` | `JAVA_21`，官方名，不需要 refmap |
+
+mixin 注入目标已用 javap 对 1.21.1 官方名 jar 核对：
+
+* `ClientPacketListener#handleDamageEvent(ClientboundDamageEventPacket)`、
+  `handleTakeItemEntity(ClientboundTakeItemEntityPacket)`、
+  `handlePlayerCombatKill(ClientboundPlayerCombatKillPacket)`、
+  `handleRespawn(ClientboundRespawnPacket)`；
+* `ChatComponent#addMessage(Component, MessageSignature, GuiMessageTag)`；
+* `Minecraft#tick()`。
+
+1.21.1 不需要对 `Gui` 注入：`Gui#getChat()` 返回 `ChatComponent`，聊天 HUD 的消息最终都进
+`ChatComponent#addMessage`。包字段也做了对应核对：`ClientboundDamageEventPacket#entityId/
+sourceType/getSource`、`ClientboundTakeItemEntityPacket#getItemId/getPlayerId/getAmount`、
+`ClientboundPlayerCombatKillPacket#playerId/message`、
+`ClientboundRespawnPacket#commonPlayerSpawnInfo().dimension().location()`。
+
+**移植验证状态**：本次只做了 `javac --release 21` 静态编译检查（MC 1.21.1 官方名 jar +
+NeoForge 21.1.268 universal/loader/bus + mixin + log4j + `httpdprovider-1.0.0.jar`），
+没有启动游戏实测；首次在 1.21.1-NeoForge 实例启动后，建议先看
+`versions/1.21.1-NeoForge/logs/latest.log` 里的 `mc-event:` 行确认入口与可选依赖状态。
 
 ## 许可证
 
@@ -304,5 +370,6 @@ player_respawn dimension
 `CC BY-NC-SA 4.0` 的完整文本见 [`LICENSE.CC-BY-NC-SA-4.0`](LICENSE.CC-BY-NC-SA-4.0)。
 
 源码文件头部标有 `SPDX-License-Identifier: LGPL-3.0-only`，模组元数据
-[`fabric.mod.json`](mod/src/main/resources/fabric.mod.json) 的 `license` 字段同为 `LGPL-3.0-only`。
-[`server/tcp_server.py`](server/tcp_server.py) 则标为 `SPDX-License-Identifier: Unlicense`，以公共领域释放。
+[`META-INF/neoforge.mods.toml`](mod/src/main/resources/META-INF/neoforge.mods.toml) 的 `license` 字段同为
+`LGPL-3.0-only`。[`server/tcp_server.py`](server/tcp_server.py) 则标为
+`SPDX-License-Identifier: Unlicense`，以公共领域释放。

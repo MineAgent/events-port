@@ -3,21 +3,36 @@
 
 package com.mineagent.mcevent;
 
-import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.loader.api.FabricLoader;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.common.Mod;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public final class McEventClient implements ClientModInitializer {
+/**
+ * NeoForge 客户端入口：初始化上报线程，并按需接入 Baritone / MGHttpdProvider。
+ *
+ * <p>两个可选依赖都用 {@link ModList#isLoaded(String)} 在运行时探测，没装时对应的类完全不会
+ * 被加载，游戏照常启动。每 tick 的跟踪逻辑由 {@code MinecraftMixin} 在
+ * {@code Minecraft#tick()} 末尾驱动。
+ */
+@Mod(value = "mc_event", dist = Dist.CLIENT)
+public final class McEventClient {
+    /**
+     * NeoForge 21.1.268 的 loader 只接受 {@code ^[a-z][a-z0-9_]{1,63}$}，连字符非法，
+     * 因此内部 modId 用 {@code mc_event}（上游 Fabric 的历史 id 是 {@code mc-event}）。
+     */
+    public static final String MOD_ID = "mc_event";
+
     private static final Logger LOGGER = LoggerFactory.getLogger("mc-event");
 
     private static boolean baritoneAvailable;
 
-    @Override
-    public void onInitializeClient() {
+    public McEventClient() {
         Reporter.init();
 
-        if (FabricLoader.getInstance().isModLoaded("baritone")) {
+        if (ModList.get().isLoaded("baritone")) {
             try {
                 BaritoneHook.init();
                 baritoneAvailable = true;
@@ -29,7 +44,7 @@ public final class McEventClient implements ClientModInitializer {
             LOGGER.info("mc-event: 未安装 Baritone，跳过任务结束事件");
         }
 
-        if (FabricLoader.getInstance().isModLoaded("httpdprovider")) {
+        if (ModList.get().isLoaded("httpdprovider")) {
             try {
                 EventHttpHook.register();
                 LOGGER.info("mc-event: 已挂载 /evt 事件目录");

@@ -11,7 +11,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -33,7 +33,7 @@ public final class PickupTracker {
         LocalPlayer player = minecraft.player;
         // 网络线程上的第一次调用会被原版重新排队到主线程，跳过以免重复上报。
         if (player == null || packet.getPlayerId() != player.getId()
-                || Thread.currentThread() != minecraft.getRunningThread()) {
+                || !minecraft.isSameThread()) {
             return;
         }
 
@@ -46,7 +46,7 @@ public final class PickupTracker {
         String item = null;
         if (entity instanceof ItemEntity itemEntity) {
             ItemStack stack = itemEntity.getItem();
-            Identifier key = BuiltInRegistries.ITEM.getKey(stack.getItem());
+            ResourceLocation key = BuiltInRegistries.ITEM.getKey(stack.getItem());
             item = key != null ? key.toString() : null;
         }
 

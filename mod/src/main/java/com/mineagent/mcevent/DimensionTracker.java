@@ -8,7 +8,7 @@ import java.util.Map;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 
 /**
  * 维度切换事件：客户端所在维度发生变化时上报一次。
@@ -18,7 +18,7 @@ import net.minecraft.resources.Identifier;
  * 与从下界回主世界都会各上报一条，方向由 data.from / data.to 区分。
  */
 public final class DimensionTracker {
-    private static Identifier lastDimension;
+    private static ResourceLocation lastDimension;
 
     private DimensionTracker() {
     }
@@ -30,7 +30,7 @@ public final class DimensionTracker {
             return;
         }
 
-        Identifier current = level.dimension().identifier();
+        ResourceLocation current = level.dimension().location();
         if (lastDimension != null && !lastDimension.equals(current)) {
             Map<String, Object> data = new LinkedHashMap<>();
             data.put("from", lastDimension.toString());

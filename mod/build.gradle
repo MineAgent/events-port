@@ -1,5 +1,6 @@
 plugins {
-	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+	id 'java'
+	id 'net.neoforged.moddev' version "${moddev_version}"
 }
 
 version = project.version
@@ -9,61 +10,66 @@ base {
 	archivesName = project.archives_base_name
 }
 
-repositories {
-	mavenCentral()
-}
-
-dependencies {
-	// Minecraft 26.1+ ships unobfuscated (official names), so Loom needs no `mappings` dependency.
-	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-
-	// Loader only: this is a pure client mod and deliberately does not depend on Fabric API.
-	// Events are read from the vanilla packets the client already receives, so the mod also
-	// works when joining a vanilla/other-server.
-	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
-
-	// Baritone 的 API，仅编译期使用：运行时由 mods/ 里的 Baritone 提供，
-	// 没装 Baritone 时相关类不会被加载。
-	compileOnly files('libs/baritone-api-fabric-1.19.0.jar')
-
-	// MGHttpdProvider 的注册 API，仅编译期使用：没装 provider 时不挂 /evt，也
-	// 不会加载引用它的类。
-	compileOnly files('libs/httpdprovider-1.1.1.jar')
-}
-
-processResources {
-	def modVersion = project.version
-	inputs.property "version", modVersion
-
-	filesMatching("fabric.mod.json") {
-		expand "version": modVersion
-	}
-}
-
-tasks.withType(JavaCompile).configureEach {
-	it.options.release = 25
-	it.options.encoding = "UTF-8"
-}
-
 java {
-	sourceCompatibility = JavaVersion.VERSION_25
-	targetCompatibility = JavaVersion.VERSION_25
+	// NeoForge 21.1 (Minecraft 1.21.1) runs on Java 21.
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(21)
+	}
 	withSourcesJar()
 }
 
-tasks.named('jar') {
-	// Reproducible archives.
-	preserveFileTimestamps = false
-	reproducibleFileOrder = true
+neoForge {
+	version = project.neoforge_version
 
+	runs {
+		client {
+			client()
+		}
+	}
+
+	mods {
+		"${project.mod_id}" {
+			sourceSet sourceSets.main
+		}
+	}
+}
+
+dependencies {
+	// MGHttpdProvider's registration API (PathHandler + HttpdProvider.register). compileOnly:
+	// the jar must not be bundled, NeoForge loads the real mod from mods/. At runtime the
+	// provider is optional (see META-INF/neoforge.mods.toml); /evt is simply skipped when absent.
+	compileOnly files('libs/httpdprovider-1.0.0.jar')
+
+	// Baritone is accessed reflectively (see BaritoneHook), so libs/baritone-api-fabric-1.19.0.jar
+	// is intentionally NOT on the compile classpath: it is a Minecraft 1.19 / Fabric build and
+	// must not be linked against a NeoForge 1.21.1 runtime.
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.release = 21
+	options.encoding = 'UTF-8'
+}
+
+processResources {
+	def props = [
+			mod_id                       : project.mod_id,
+			version                      : project.version,
+			minecraft_version            : project.minecraft_version,
+			minecraft_version_range      : project.minecraft_version_range,
+			neoforge_version             : project.neoforge_version,
+			neoforge_loader_version_range: project.neoforge_loader_version_range,
+	]
+	inputs.properties props
+	filesMatching('META-INF/neoforge.mods.toml') {
+		expand props
+	}
+}
+
+tasks.named('jar') {
 	manifest {
 		attributes(
 				'Implementation-Title': 'MC Event Reporter',
 				'Implementation-Version': project.version
 		)
 	}
-}
-
-tasks.matching { it.name == 'remapJar' }.configureEach {
-	archiveFileName = "mc-event-${project.version}.jar"
 }
